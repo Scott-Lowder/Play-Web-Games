@@ -188,7 +188,8 @@
         let blankPickerHits = [];
         let bagCloseHit = { x: 0, y: 0, width: 0, height: 0 };
         let bagPanelHit = { x: 160, y: 50, width: 1160, height: 720 };
-        const bagButton = { x: 28, y: 78, width: 156, height: 46 };
+        const bagButton = { x: 1308, y: 64, width: 152, height: 36 };
+        let scoreAnimStart = 0;
 
         const vowels = ["a", "e", "i", "o", "u"];
 
@@ -621,12 +622,13 @@
               tempLastLetter = tempWord[tempWord.length - 2];
             }
             doInputScoring();
-            if (overallScore < requiredScoreList[currentRound]){
-              wordCorrectAudio.play();
-            }
             checkerHeadingText = `${tempWordDisplay}: ${wordScore}`
             checkerHeadingTextColor = "green"
             correctInputRaised = true;
+            scoreAnimStart = performance.now();
+            if (overallScore < requiredScoreList[currentRound]){
+              playWordScoreSounds();
+            }
             multiplyBracket1 = "(";
             multiplyBracket2 = `) x ${wordMultiplier}`;
             setTimeout(() => checkerHeadingText = "", 2500);
@@ -748,16 +750,16 @@
             if (tile.label) {
               const shownLabel = (tile.isBlank && tile.pressed && tile.assignedLetter) ? tile.assignedLetter : tile.label;
               ctx.fillStyle = "#000";
-              ctx.font = "20px Arial";
+              ctx.font = tileLabelFont(shownLabel);
               ctx.textAlign = "center";
               ctx.textBaseline = "middle";
-              ctx.fillText(shownLabel, drawX + scaledWidth / 2, drawY + scaledHeight / 2);
-              ctx.font = "16px Arial";
-              ctx.fillText(tile.value, drawX + scaledWidth / 2, drawY + scaledHeight / 2 + 25);
+              ctx.fillText(shownLabel, drawX + scaledWidth / 2, drawY + scaledHeight / 2 - 6);
+              ctx.font = "15px Arial";
+              ctx.fillText(tile.value, drawX + scaledWidth / 2, drawY + scaledHeight / 2 + 18);
               if (tile.isBlank) {
-                ctx.font = "11px Arial";
+                ctx.font = "10px Arial";
                 ctx.fillStyle = "#8a6d00";
-                ctx.fillText("BLANK", drawX + scaledWidth / 2, drawY + 16);
+                ctx.fillText("blank", drawX + scaledWidth / 2, drawY + scaledHeight - 12);
               }
             }
           }
@@ -785,6 +787,57 @@
           }
         }
 
+        function tileLabelFont(label) {
+          const text = String(label);
+          if (text.length >= 3) return "bold 16px Arial";
+          if (text.length === 2) return "bold 20px Arial";
+          return "bold 24px Arial";
+        }
+
+        function scoredLetterSlots() {
+          const slots = [];
+          for (let i = 0; i < 10; i++) {
+            const letter = currentInputLetters[i];
+            if (letter && !inputGridBonus.includes(letter)) slots.push(i);
+          }
+          return slots;
+        }
+
+        function scoreLift(index) {
+          if (!correctInputRaised) return 0;
+          const order = scoredLetterSlots().indexOf(index);
+          if (order < 0) return 0;
+          const step = 120;
+          const rise = 250;
+          const hold = 180;
+          const fall = 200;
+          const peak = 36;
+          const t = performance.now() - scoreAnimStart - order * step;
+          if (t < 0) return 0;
+          if (t < rise) return peak * (t / rise);
+          if (t < rise + hold) return peak;
+          if (t < rise + hold + fall) return peak * (1 - (t - rise - hold) / fall);
+          return 0;
+        }
+
+        function playScoreTone(order, count) {
+          const audio = wordCorrectAudio.cloneNode(true);
+          const span = Math.max(1, count - 1);
+          const t = count <= 1 ? 1 : order / span;
+          audio.volume = Math.min(1, 0.72 + t * 0.28);
+          audio.playbackRate = 1 + t * 0.5;
+          document.body.appendChild(audio);
+          audio.play().catch(() => {});
+          audio.addEventListener("ended", () => audio.remove());
+        }
+
+        function playWordScoreSounds() {
+          const slots = scoredLetterSlots();
+          slots.forEach((slot, order) => {
+            setTimeout(() => playScoreTone(order, slots.length), order * 120);
+          });
+        }
+
         function drawInputWordGrid(tileWidth = 100, tileHeight = 100, spacing = 10) {
 
           let tileCount = 10;
@@ -797,37 +850,38 @@
           ctx.textBaseline = "middle";
           for (let i = 0; i < tileCount; i++) {
             let x = startX + i * (tileWidth + spacing);
-            let y = startY;
-            if ((currentInputLetters[i] != "" && !inputGridBonus.includes(currentInputLetters[i])) && (correctInputRaised == true)){
-              y -= 25
-              setTimeout(() => y += 25, 2000);
-            }
-            //#eee
-            ctx.fillStyle = currentInputColors[i];          // tile background color
+            const lift = scoreLift(i);
+            let y = startY - lift;
+            const isLetter = currentInputLetters[i] != "" && !inputGridBonus.includes(currentInputLetters[i]);
+            ctx.fillStyle = currentInputColors[i];
             ctx.fillRect(x, y, tileWidth, tileHeight);
 
-            ctx.strokeStyle = '#000';        // tile border color
+            ctx.strokeStyle = '#000';
             ctx.lineWidth = 2;
             ctx.strokeRect(x, y, tileWidth, tileHeight);
 
-            ctx.fillStyle = "#000";
-            ctx.font = "20px Arial";
-            if ((currentInputLetters[i] != "" && !inputGridBonus.includes(currentInputLetters[i])) && (correctInputRaised == true)){
-              ctx.fillStyle = "green";
-            }
-            ctx.fillText(currentInputLetters[i], x + tileWidth / 2, y + tileHeight / 2);
-            ctx.font = "16px Arial";
-            ctx.fillText(`${displayBonusTileValue(i)}`, x + tileWidth / 2, y + tileHeight / 2 + 25);
+            ctx.fillStyle = isLetter && correctInputRaised ? "green" : "#000";
+            ctx.font = tileLabelFont(currentInputLetters[i] || "");
+            ctx.fillText(currentInputLetters[i], x + tileWidth / 2, y + tileHeight / 2 - 6);
+            ctx.font = "15px Arial";
+            ctx.fillText(`${displayBonusTileValue(i)}`, x + tileWidth / 2, y + tileHeight / 2 + 18);
             if (currentInputBlank[i]) {
-              ctx.font = "11px Arial";
+              ctx.font = "10px Arial";
               ctx.fillStyle = "#8a6d00";
-              ctx.fillText("BLANK", x + tileWidth / 2, y + 16);
+              ctx.fillText("blank", x + tileWidth / 2, y + tileHeight - 12);
             }
-            if ((correctInputRaised == true) && (currentInputValues[i] != "") && (!inputGridBonus.includes(currentInputLetters[i]))){
-              ctx.font = "Bold 24px Arial"
-              ctx.fillStyle = "green"
-              ctx.fillText(`+${currentInputValues[i]}`, x + tileWidth / 2, y + tileHeight / 2 - 75);
+            if (lift > 8 && currentInputValues[i] !== "" && isLetter) {
+              ctx.globalAlpha = Math.min(1, lift / 18);
+              ctx.font = "bold 22px Arial";
+              ctx.fillStyle = "green";
+              ctx.fillText(`+${currentInputValues[i]}`, x + tileWidth / 2, y - 16);
+              ctx.globalAlpha = 1;
             }
+          }
+          if (keyBuffer && !correctInputRaised) {
+            ctx.fillStyle = "#111";
+            ctx.font = "bold 16px Arial";
+            ctx.fillText(keyBuffer, ctx.canvas.width / 2, startY - 18);
           }
         }
 
@@ -894,12 +948,13 @@
                     // Reset shadow
                     ctx.shadowColor = "transparent";
 
-                    // Text
-                    ctx.fillStyle = "white";
-                    ctx.font = `bold 20px Arial`;
+                    // Text. Color emoji needs its own font; Arial was clipping these icons.
+                    ctx.fillStyle = "#1a1a1a";
+                    ctx.font = `32px "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
                     ctx.textAlign = "center";
                     ctx.textBaseline = "middle";
-                    ctx.fillText(this.text, this.x, this.y);
+                    const stacked = this.text === "🔄";
+                    ctx.fillText(this.text, this.x, stacked ? this.y - 12 : this.y);
                 }
 
                 isMouseOver(mouseX, mouseY) {
@@ -1397,61 +1452,56 @@
               ctx.lineWidth = 2;
               ctx.strokeRect(bagButton.x, bagButton.y, bagButton.width, bagButton.height);
               ctx.fillStyle = "#000";
-              ctx.font = "bold 18px Arial";
+              ctx.font = "bold 16px Arial";
               ctx.textAlign = "center";
               ctx.textBaseline = "middle";
-              ctx.fillText("Letter Bag", bagButton.x + bagButton.width / 2, bagButton.y + 16);
-              ctx.font = "12px Arial";
-              ctx.fillText("Tab", bagButton.x + bagButton.width / 2, bagButton.y + 34);
+              ctx.fillText("Letter Bag", bagButton.x + bagButton.width / 2, bagButton.y + bagButton.height / 2);
             }
 
-            function drawKeyLegend() {
-              ctx.fillStyle = "#444";
-              ctx.font = "14px Arial";
-              ctx.textAlign = "center";
-              ctx.textBaseline = "middle";
-              const x = bagButton.x + bagButton.width / 2;
-              const lines = ["Type letters", "Enter submits", "Backspace undoes", "Esc clears"];
-              for (let i = 0; i < lines.length; i++) {
-                ctx.fillText(lines[i], x, bagButton.y + bagButton.height + 18 + i * 18);
-              }
-              if (keyBuffer) {
-                ctx.fillStyle = "#111";
-                ctx.font = "bold 16px Arial";
-                ctx.fillText("Typing: " + keyBuffer, x, bagButton.y + bagButton.height + 18 + lines.length * 18 + 10);
-              }
+            function bagEntryColor(entry) {
+              if (entry.upgrade && allUpgradeDescript[entry.upgrade]) return allUpgradeDescript[entry.upgrade][0];
+              if (entry.name === "Blank") return "#8a6d00";
+              return "#111";
             }
 
             function drawBagRow(entry, x, y) {
-              ctx.textAlign = "left";
+              const color = bagEntryColor(entry);
               ctx.textBaseline = "middle";
-              ctx.font = "bold 18px Arial";
-              ctx.fillStyle = entry.name === "Blank" ? "#8a6d00" : "#111";
+              ctx.font = "bold 16px Arial";
+              ctx.fillStyle = color;
+              ctx.textAlign = "left";
               ctx.fillText(entry.name, x, y);
-              ctx.font = "18px Arial";
-              ctx.fillStyle = "#111";
-              ctx.fillText("×" + entry.count, x + 100, y);
-              if (entry.upgrade) {
-                ctx.fillStyle = allUpgradeDescript[entry.upgrade][0];
-                ctx.fillText(entry.upgrade, x + 170, y);
-                ctx.fillStyle = "#111";
-                ctx.fillText(entry.value + " pt", x + 290, y);
-              } else {
-                ctx.fillStyle = "#555";
-                ctx.fillText(entry.value + " pt", x + 170, y);
-              }
+              ctx.fillStyle = "#222";
+              ctx.font = "16px Arial";
+              ctx.fillText("×" + entry.count, x + 68, y);
+              ctx.fillStyle = color;
+              ctx.textAlign = "right";
+              ctx.fillText(String(entry.value), x + 156, y);
             }
 
             function drawBagOverlay() {
               const entries = getBagEntries();
-              const rowsPerCol = 20;
-              const maxScroll = Math.max(0, entries.length - rowsPerCol * 2);
+              const cols = 3;
+              const rowH = 24;
+              const colW = 188;
+              const headerH = 22;
+              const innerRows = Math.max(1, Math.ceil(entries.length / cols));
+              const panelW = 36 + cols * colW;
+              const fullH = 78 + headerH + innerRows * rowH;
+              const panelH = Math.min(560, fullH);
+              const visibleRows = Math.max(1, Math.floor((panelH - 78 - headerH) / rowH));
+              const maxScroll = Math.max(0, innerRows - visibleRows);
               if (bagScroll > maxScroll) bagScroll = maxScroll;
               if (bagScroll < 0) bagScroll = 0;
 
               ctx.fillStyle = "rgba(0,0,0,0.45)";
               ctx.fillRect(0, 0, canvas.width, canvas.height);
-              bagPanelHit = { x: 150, y: 46, width: 1180, height: 730 };
+              bagPanelHit = {
+                x: (canvas.width - panelW) / 2,
+                y: (canvas.height - panelH) / 2,
+                width: panelW,
+                height: panelH,
+              };
               ctx.fillStyle = "#fff";
               ctx.fillRect(bagPanelHit.x, bagPanelHit.y, bagPanelHit.width, bagPanelHit.height);
               ctx.strokeStyle = "#000";
@@ -1461,42 +1511,47 @@
               ctx.textAlign = "center";
               ctx.textBaseline = "middle";
               ctx.fillStyle = "#111";
-              ctx.font = "bold 28px Arial";
-              ctx.fillText("Letter Bag", canvas.width / 2, bagPanelHit.y + 32);
-              ctx.font = "15px Arial";
-              ctx.fillStyle = "#444";
-              ctx.fillText("Counts include tiles currently on the grid. Upgrades and point values are listed separately.", canvas.width / 2, bagPanelHit.y + 62);
+              ctx.font = "bold 22px Arial";
+              ctx.fillText("Letter Bag", canvas.width / 2, bagPanelHit.y + 24);
 
-              bagCloseHit = { x: bagPanelHit.x + bagPanelHit.width - 52, y: bagPanelHit.y + 14, width: 36, height: 36 };
+              const legend = [["Growth", "green"], ["Shadow", "#BA55D3"], ["Boost", "#B03060"], ["Charged", "orange"]];
+              ctx.font = "13px Arial";
+              const legendText = legend.map(item => item[0]).join("    ");
+              const legendWidth = ctx.measureText(legendText).width;
+              let legendX = canvas.width / 2 - legendWidth / 2;
+              legend.forEach((item, index) => {
+                ctx.fillStyle = item[1];
+                ctx.textAlign = "left";
+                const label = item[0] + (index < legend.length - 1 ? "    " : "");
+                ctx.fillText(label, legendX, bagPanelHit.y + 48);
+                legendX += ctx.measureText(label).width;
+              });
+
+              bagCloseHit = { x: bagPanelHit.x + bagPanelHit.width - 40, y: bagPanelHit.y + 10, width: 28, height: 28 };
               ctx.fillStyle = "#111";
-              ctx.font = "bold 24px Arial";
-              ctx.fillText("×", bagCloseHit.x + 18, bagCloseHit.y + 18);
+              ctx.font = "bold 22px Arial";
+              ctx.textAlign = "center";
+              ctx.fillText("×", bagCloseHit.x + 14, bagCloseHit.y + 14);
 
-              ctx.font = "bold 14px Arial";
-              ctx.fillStyle = "#666";
-              ctx.textAlign = "left";
-              ctx.fillText("Letter", 190, 128);
-              ctx.fillText("Count", 290, 128);
-              ctx.fillText("Upgrade / points", 360, 128);
-              ctx.fillText("Letter", 760, 128);
-              ctx.fillText("Count", 860, 128);
-              ctx.fillText("Upgrade / points", 930, 128);
-
-              const start = bagScroll;
-              for (let i = 0; i < rowsPerCol * 2; i++) {
-                const entry = entries[start + i];
-                if (!entry) break;
-                const col = i < rowsPerCol ? 0 : 1;
-                const row = i % rowsPerCol;
-                drawBagRow(entry, 190 + col * 570, 156 + row * 28);
+              const startRow = bagScroll;
+              for (let col = 0; col < cols; col++) {
+                const hx = bagPanelHit.x + 24 + col * colW;
+                const hy = bagPanelHit.y + 70;
+                ctx.font = "12px Arial";
+                ctx.fillStyle = "#777";
+                ctx.textAlign = "left";
+                ctx.fillText("Letter", hx, hy);
+                ctx.fillText("Count", hx + 68, hy);
+                ctx.textAlign = "right";
+                ctx.fillText("Pts", hx + 156, hy);
               }
 
-              ctx.textAlign = "center";
-              ctx.font = "15px Arial";
-              ctx.fillStyle = "#333";
-              ctx.fillText(currentTileBag.length + " tiles in the bag", canvas.width / 2, bagPanelHit.y + bagPanelHit.height - 28);
-              if (maxScroll > 0) {
-                ctx.fillText("Scroll for more", canvas.width / 2, bagPanelHit.y + bagPanelHit.height - 50);
+              for (let row = 0; row < visibleRows; row++) {
+                for (let col = 0; col < cols; col++) {
+                  const entry = entries[(startRow + row) * cols + col];
+                  if (!entry) continue;
+                  drawBagRow(entry, bagPanelHit.x + 24 + col * colW, bagPanelHit.y + 70 + headerH + row * rowH);
+                }
               }
             }
 
@@ -1564,9 +1619,6 @@
                 const data = rewardDescription[name];
                 if (!data) continue;
                 ctx.drawImage(data[1], x, y, size, size);
-                ctx.lineWidth = (pinnedRelic === name || hoveredOwnedRelic === name) ? 3 : 1;
-                ctx.strokeStyle = "#222";
-                ctx.strokeRect(x, y, size, size);
                 ownedRelicHits.push({ x, y, width: size, height: size, name });
                 x += size + gap;
               }
@@ -2273,9 +2325,12 @@
             if (gameLoopState == "scrabble"){
               drawInputWordGrid()
               drawPlayerGrid();
-              ctx.font = "18px Arial";
               buttons.forEach(button => button.draw());
-              ctx.fillText(`${rerollsRemaining}x`, canvas.width / 2 + 300, canvas.height * 0.5 + 120,);
+              ctx.fillStyle = "#1a1a1a";
+              ctx.font = "bold 15px Arial";
+              ctx.textAlign = "center";
+              ctx.textBaseline = "middle";
+              ctx.fillText(`${rerollsRemaining}×`, canvas.width / 2 + 300, canvas.height * 0.5 + 118);
               ctx.fillStyle = checkerHeadingTextColor;
               ctx.font = "32px Arial";
               ctx.fillText(checkerHeadingText, canvas.width / 2, 250);
@@ -2305,10 +2360,7 @@
               emitParticles();
               updateParticles();
               drawParticles();
-              if (!showBag && !blankPickerTile) {
-                drawBagButton();
-                drawKeyLegend();
-              }
+              if (!showBag && !blankPickerTile) drawBagButton();
             }
             else if (gameLoopState == "shop"){
               shopButtons.forEach(button => button.draw());

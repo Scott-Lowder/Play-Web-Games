@@ -72,7 +72,13 @@
     <img id="obelisk" src="Game Images/Early20Grave.webp" hidden>
     <img id="tentacle" src="Game Images/Tentacle.webp" hidden>
     <img id="blueSkink" src="Game Images/Blue20Skink.webp" hidden>
-    <img id="pentagramImg" src="Game Images/Pentagram.png" hidden>
+    <img id="divingHelmetImg" src="Game Images/Diving20Suit.png" hidden>
+    <img id="harpImg" src="Game Images/Enchanted20Harp.webp" hidden>
+    <img id="mossImg" src="Game Images/Eucalyptus.webp" hidden>
+    <img id="abacusImg" src="Game Images/Abacus.webp" hidden>
+    <img id="dragonPipeImg" src="Game Images/Dragon20Pipe.webp" hidden>
+    <img id="anvilImg" src="Game Images/Anvil.webp" hidden>
+    <img id="witchHatImg" src="Game Images/Droopy20Hat.webp" hidden>
     <body>
     <canvas id="ctx" width="1480" height="830"></canvas>
     <script>
@@ -104,7 +110,13 @@
         const obelisk = document.getElementById("obelisk");
         const tentacle = document.getElementById("tentacle");
         const blueSkink = document.getElementById("blueSkink");
-        const pentagramImg = document.getElementById("pentagramImg");
+        const divingHelmetImg = document.getElementById("divingHelmetImg");
+        const harpImg = document.getElementById("harpImg");
+        const mossImg = document.getElementById("mossImg");
+        const abacusImg = document.getElementById("abacusImg");
+        const dragonPipeImg = document.getElementById("dragonPipeImg");
+        const anvilImg = document.getElementById("anvilImg");
+        const witchHatImg = document.getElementById("witchHatImg");
         const relicActiveAudio = document.getElementById("relicActiveAudio");
         const gameOverAudio = document.getElementById("gameOverAudio");
         canvas = document.getElementById("ctx");
@@ -115,11 +127,15 @@
 
         const particles = [];
 
-        let currentInputLetters = ["", "", "", "", "+3", "+4", "+5", "+10", "+10", "+20"];
-        let currentInputColors = ["#eee", "#eee", "#eee", "#eee", "#eee", "#eee", "#eee", "#eee", "#eee", "#eee",]
-        let currentInputValues = ["", "", "", "", "", "", "", "", "", ""]
-        let currentInputTracking = ["", "", "", "", "", "", "", "", "", ""]
-        let currentInputBlank = [false, false, false, false, false, false, false, false, false, false];
+        const BASE_INPUT_SLOTS = 10;
+        const MAX_INPUT_SLOTS = 16;
+        const BONUS_BASES = [3, 4, 5, 10, 10, 20, 20, 30];
+        let bonusSlots = [4, 5, 6, 7, 8, 9, 10, 11];
+        let currentInputLetters = ["", "", "", "", "+3", "+4", "+5", "+10", "+10", "+20", "+20", "+30", "", "", "", ""];
+        let currentInputColors = Array(MAX_INPUT_SLOTS).fill("#eee");
+        let currentInputValues = Array(MAX_INPUT_SLOTS).fill("");
+        let currentInputTracking = Array(MAX_INPUT_SLOTS).fill("");
+        let currentInputBlank = Array(MAX_INPUT_SLOTS).fill(false);
         let wordScore = 0;
         let correctInputRaised = false;
         let overallScore = 0
@@ -139,7 +155,8 @@
           "+4", "+8", "+16", "+32",
           "+5", "+10", "+20", "+40",
           "+10", "+20", "+40", "+80",
-          "+20", "+40", "+80", "+160"
+          "+20", "+40", "+80", "+160",
+          "+30", "+60", "+120", "+240"
         ];
         let rerollsRemaining = 2;
         let infoBox1 = "";
@@ -183,13 +200,14 @@
         let showBag = false;
         let bagScroll = 0;
         let blankPickerTile = null;
+        let snakeCharmSlot = -1;
         let keyBuffer = "";
         let keyBufferTimer = null;
         let ownedRelicHits = [];
         let hoveredOwnedRelic = "";
         let pinnedRelic = "";
         let relicOption3 = "";
-        let pentagramArmed = false;
+        let divingHelmetArmed = false;
         let bagButtonHovered = false;
         let blankPickerHits = [];
         let bagCloseHit = { x: 0, y: 0, width: 0, height: 0 };
@@ -201,7 +219,7 @@
         let barCountFrom = 0;
         let barCountTo = 0;
         let screenTransition = null;
-        let slotPopAt = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        let slotPopAt = Array(MAX_INPUT_SLOTS).fill(0);
         let wordShakeAt = 0;
         let playsFlashAt = 0;
 
@@ -246,8 +264,41 @@
           bullseyeList[randomIndex] = 4;
         }
 
+        function rollBonusSlots() {
+          if (!rewardInventoryList.includes("Dragon Pipe")) {
+            bonusSlots = [4, 5, 6, 7, 8, 9, 10, 11];
+            return bonusSlots;
+          }
+          const pool = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+          const moving = BONUS_BASES.length - 2;
+          for (let i = pool.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            const swap = pool[i];
+            pool[i] = pool[j];
+            pool[j] = swap;
+          }
+          bonusSlots = pool.slice(0, moving).sort((a, b) => a - b).concat([10, 11]);
+          return bonusSlots;
+        }
+
+        function bonusIndexForSlot(slot) {
+          return bonusSlots.indexOf(slot);
+        }
+
+        function bonusShownAmount(bonusIndex) {
+          return BONUS_BASES[bonusIndex] * glowingEggBonus * (bullseyeList[bonusIndex] || 1);
+        }
+
+        function bonusScoredAmount(bonusIndex) {
+          return bonusShownAmount(bonusIndex);
+        }
+
+        function anvilCount(count) {
+          return rewardInventoryList.includes("Anvil") ? count * 2 : count;
+        }
+
         function chooseRandomReward() {
-            const rewards = ["Tentacle", "D4", "Obelisk", "Snake Charm", "Mushroom", "Origami", "Cauldron", "Eye Patch", "Sushi", "Anchor", "Trophy", "Yoyo", "Scales", "2 of Hearts", "Thimble", "Prism", "Heart", "World", "Bullseye", "Glowing Egg", "Blue Skink", "Pentagram", "D4"];
+            const rewards = ["Tentacle", "D4", "Obelisk", "Snake Charm", "Mushroom", "Origami", "Cauldron", "Eye Patch", "Sushi", "Anchor", "Trophy", "Yoyo", "Scales", "2 of Hearts", "Thimble", "Prism", "Heart", "World", "Bullseye", "Glowing Egg", "Blue Skink", "Diving Helmet", "Harp", "Moss", "Abacus", "Dragon Pipe", "Anvil", "Witch Hat"];
             const blocked = new Set([...rewardInventoryList, ...relicOptionsList, ...lastRelicOffer]);
             let pool = rewards.filter(reward => !blocked.has(reward));
             if (pool.length === 0) {
@@ -261,9 +312,9 @@
                 pool = rewards.slice();
             }
             if (currentRound === 2 || currentRound === 8) {
-                pool = pool.filter(reward => reward !== "Pentagram");
+                pool = pool.filter(reward => reward !== "Diving Helmet");
                 if (pool.length === 0) {
-                    pool = rewards.filter(reward => reward !== "Pentagram");
+                    pool = rewards.filter(reward => reward !== "Diving Helmet");
                 }
             }
             return pool[Math.floor(Math.random() * pool.length)];
@@ -311,21 +362,27 @@
           "Trophy": ["If only one play remains, 3X next Word Score.", trophy, false],
           "2 of Hearts": ["3X Word Score if the word has a double letter.", twoHearts, false],
           "Bullseye": ["Quadruple a random bonus tile's points each round.", bullseye, false],
-          "Yoyo": ["3X Word Score if word starts & ends with the same letter.", yoyo, false],
+          "Yoyo": ["3X Word Score if the word starts and ends with the same letter.", yoyo, false],
           "World": ["Add +2 points to every W, O, R, L, and D tile.", world, false],
           "Heart": ["Add +2 points to every H, E, A, R, and T tile.", heart, false],
           "Scales": ["2X Word Score if the word is 6+ letters long.", scales, false],
           "Prism": ["Randomly upgrade 16 tiles in your Letter Bag.", prism, false],
           "Thimble": ["2X Word Score if word has no repeating letters.", thimble, true],
           "Sushi": ["2X Word Score if word uses tiles from all 4 rows.", sushi, true],
+          "Harp": ["2X Word Score if word uses tiles from all 4 columns.", harpImg, true],
           "Eye Patch": ["2X Word Score if no center tiles are used.", eyePatch, true],
           "Cauldron": ["Randomly upgrade a tile after scoring a word.", cauldron, false],
           "Origami": ["Tiles in the corners of the grid have 2X points.", origami, false],
           "Mushroom": ["Tiles used to end the round permanently gain +4 points.", mushroom, false],
-          "Obelisk": ["Add +2 points to Word Score per reroll unused.", obelisk, false],
+          "Moss": ["After each word, tiles left on the board gain +1 point this round.", mossImg, false],
+          "Abacus": ["Points above the goal carry to the next round.", abacusImg, false],
+          "Dragon Pipe": ["Earlier bonuses shift left in order. Tiles 11 and 12 stay +20 and +30.", dragonPipeImg, false],
+          "Anvil": ["Doubles tiles added or upgraded from any source.", anvilImg, false],
+          "Witch Hat": ["Scored tiles have a 25% chance to be upgraded.", witchHatImg, false],
+          "Obelisk": ["Add +3 points to Word Score per reroll unused.", obelisk, false],
           "Tentacle": ["2X Word Score if word ends with a vowel.", tentacle, true],
-          "Blue Skink": ["Add six \"*\" tiles (any letter) to your Letter Bag.", blueSkink, false],
-          "Pentagram": ["Take all 3 relics at the next selection.", pentagramImg, false],
+          "Blue Skink": ["Add six blank tiles (any letter) to your Letter Bag.", blueSkink, false],
+          "Diving Helmet": ["Take all 3 relics at the next selection.", divingHelmetImg, false],
         }
 
         const allUpgradeDescript = {
@@ -352,7 +409,7 @@
           5: '"ED" tile (+9 points)',
           6: '"IVE" tile (+18 points)',
           7: '"!" tile (+1 point)',
-          8: '* blank tile (any letter, 0 points)',
+          8: 'blank tile (any letter, 0 points)',
         }
 
         const tileDistribution = [
@@ -403,8 +460,55 @@
           return new Set(str).size === str.length;
         }
 
-        function isUniqueExcludingLast(str) {
-          return new Set(str.slice(0, -1)).size === str.length - 1;
+        function wrapCenteredLines(text, maxWidth) {
+          const words = String(text).split(" ").filter(Boolean);
+          const width = (value) => ctx.measureText(value).width;
+          const full = words.join(" ");
+          if (width(full) <= maxWidth) return [full];
+          const sentence = String(text).match(/^(.+?\.)\s+(.+)$/);
+          if (sentence && width(sentence[1]) <= maxWidth && width(sentence[2]) <= maxWidth) {
+            return [sentence[1], sentence[2]];
+          }
+          let best = null;
+          let bestDiff = Infinity;
+          for (let i = 1; i < words.length; i++) {
+            const first = words.slice(0, i).join(" ");
+            const second = words.slice(i).join(" ");
+            if (width(first) > maxWidth || width(second) > maxWidth) continue;
+            const diff = Math.abs(width(first) - width(second));
+            if (diff < bestDiff) {
+              bestDiff = diff;
+              best = [first, second];
+            }
+          }
+          if (best) return best;
+          const lines = [];
+          let line = "";
+          for (const word of words) {
+            const next = line ? line + " " + word : word;
+            if (line && width(next) > maxWidth) {
+              lines.push(line);
+              line = word;
+            } else {
+              line = next;
+            }
+          }
+          if (line) lines.push(line);
+          return lines;
+        }
+
+        function drawWrappedCentered(text, x, y, maxWidth, lineHeight) {
+          if (!text) return;
+          const lines = wrapCenteredLines(text, maxWidth);
+          const align = ctx.textAlign;
+          const baseline = ctx.textBaseline;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          for (let i = 0; i < lines.length; i++) {
+            ctx.fillText(lines[i], x, y + i * lineHeight);
+          }
+          ctx.textAlign = align;
+          ctx.textBaseline = baseline;
         }
 
         function centerUnused() {
@@ -441,15 +545,26 @@
           return allGroupsHavePressed
         }
 
+        function everyColumnUsed(array) {
+          for (let col = 0; col < 4; col++) {
+            let covered = false;
+            for (let row = 0; row < 4; row++) {
+              if (array[row * 4 + col].pressed) {
+                covered = true;
+                break;
+              }
+            }
+            if (!covered) return false;
+          }
+          return true;
+        }
+
         function relicMultiplierFor(word, lengthForScales) {
           let mult = 1;
           const first = word[0];
-          let last = word[word.length - 1];
-          if (first != last && rewardInventoryList.includes("Snake Charm") && word.length > 1) {
-            last = word[word.length - 2];
-          }
+          const last = word[word.length - 1];
           if (rewardInventoryList.includes("Anchor") && vowels.includes(first)) mult += 1;
-          if (rewardInventoryList.includes("Tentacle") && vowels.includes(word[word.length - 1])) mult += 1;
+          if (rewardInventoryList.includes("Tentacle") && vowels.includes(last)) mult += 1;
           if (rewardInventoryList.includes("Trophy") && currentPlays == 1) mult += 2;
           if (rewardInventoryList.includes("Yoyo") && first == last) mult += 2;
           if (rewardInventoryList.includes("Scales") && lengthForScales >= 6) mult += 1;
@@ -461,47 +576,31 @@
               }
             }
           }
-          if (rewardInventoryList.includes("Thimble")) {
-            if (!rewardInventoryList.includes("Snake Charm") && isUnique(word)) mult += 1;
-            else if (rewardInventoryList.includes("Snake Charm") && isUniqueExcludingLast(word)) mult += 1;
-          }
+          if (rewardInventoryList.includes("Thimble") && word.length >= 4 && isUnique(word)) mult += 1;
           if (rewardInventoryList.includes("Sushi") && everyColumnCovered(tilesOnGrid)) mult += 1;
+          if (rewardInventoryList.includes("Harp") && everyColumnUsed(tilesOnGrid)) mult += 1;
           if (rewardInventoryList.includes("Eye Patch") && centerUnused()) mult += 1;
           return mult;
         }
 
-        function doInputScoring(){
+        function doInputScoring(relicWord, relicLength){
           numberOfTilesUsed = 0;
-          wordMultiplier = relicMultiplierFor(tempWord, lengthOfWord);
+          wordMultiplier = relicMultiplierFor(relicWord, relicLength);
 
           for (let i = 0; i < currentInputValues.length; i ++){
             if (currentInputValues[i] != ""){
               numberOfTilesUsed += 1;
               const index = i
               wordScore = wordScore + Number(currentInputValues[i]);
-                if (index === 4) {
-                  wordScore = wordScore + 5 * glowingEggBonus * bullseyeList[0];
-                  currentInputValues[i] = Number(currentInputValues[i]) + 3 * glowingEggBonus * bullseyeList[0];
-                } else if (index === 5) {
-                  wordScore = wordScore + 5 * glowingEggBonus * bullseyeList[1];
-                  currentInputValues[i] = Number(currentInputValues[i]) + 4 * glowingEggBonus * bullseyeList[1];
-                } else if (index === 6) {
-                  wordScore = wordScore + 5 * glowingEggBonus * bullseyeList[2];
-                  currentInputValues[i] = Number(currentInputValues[i]) + 5 * glowingEggBonus * bullseyeList[2];
-                } else if (index === 7) {
-                  wordScore = wordScore + 10 * glowingEggBonus * bullseyeList[3];
-                  currentInputValues[i] = Number(currentInputValues[i]) + 10 * glowingEggBonus * bullseyeList[3];
-                } else if (index === 8) {
-                  wordScore = wordScore + 10 * glowingEggBonus * bullseyeList[4];
-                  currentInputValues[i] = Number(currentInputValues[i]) + 10 * glowingEggBonus * bullseyeList[4];
-                } else if (index === 9) {
-                  wordScore = wordScore + 20 * glowingEggBonus * bullseyeList[5];
-                  currentInputValues[i] = Number(currentInputValues[i]) + 20 * glowingEggBonus * bullseyeList[5];
-                }
+              const bonusIndex = bonusIndexForSlot(index);
+              if (bonusIndex >= 0) {
+                wordScore = wordScore + bonusScoredAmount(bonusIndex);
+                currentInputValues[i] = Number(currentInputValues[i]) + bonusShownAmount(bonusIndex);
+              }
             }
           }
           if (rewardInventoryList.includes("Obelisk")){
-            wordScore += 2 * rerollsRemaining;
+            wordScore += 3 * rerollsRemaining;
           }
           numOfWordsScored += 1;
           wordScore = Math.round(wordScore * wordMultiplier);
@@ -540,6 +639,7 @@
           wordMultiplier = 0;
           lengthOfWord = 0;
           clearKeyBuffer();
+          snakeCharmSlot = -1;
         }
 
         function applyBagTile(gridTile, tileData) {
@@ -547,9 +647,27 @@
           gridTile.value = tileData.value;
           gridTile.modifier = tileData.modifier || "0";
           gridTile.isBlank = !!tileData.isBlank;
+          gridTile.source = tileData;
           gridTile.assignedLetter = "";
           gridTile.pressed = false;
           gridTile.position = 0;
+        }
+
+        function applyMoss() {
+          if (!rewardInventoryList.includes("Moss")) return;
+          for (const tile of tilesOnGrid) {
+            if (!tile.pressed) tile.value += 1;
+          }
+        }
+
+        function applyWitchHat() {
+          if (!rewardInventoryList.includes("Witch Hat")) return;
+          const chance = anvilCount(1) === 2 ? 0.5 : 0.25;
+          for (const tile of tilesOnGrid) {
+            if (!tile.pressed || !tile.source || tile.source.modifier !== "0") continue;
+            if (Math.random() >= chance) continue;
+            tile.source.modifier = upgrades[Math.floor(Math.random() * upgrades.length)];
+          }
         }
 
         function partialReroll(){
@@ -579,6 +697,25 @@
             wordDone.play()
           }
         }
+        function placeSnakeLetter(letters, values, colors) {
+          const write = (i, value) => {
+            letters[i] = "S";
+            values[i] = value;
+            if (colors) colors[i] = "#eee";
+            return i;
+          };
+          for (let i = 0; i < 4; i++) {
+            if (letters[i] === "") return write(i, 1);
+          }
+          for (let i = 0; i < letters.length; i++) {
+            if (inputGridBonus.includes(letters[i])) return write(i, 3);
+          }
+          for (let i = BASE_INPUT_SLOTS; i < inputSlotCapacity(); i++) {
+            if (letters[i] === "") return write(i, 1);
+          }
+          return -1;
+        }
+
         function scoreFilledWord(filled, bangs, played) {
           const letters = currentInputLetters.slice();
           const values = currentInputValues.slice();
@@ -596,56 +733,40 @@
             if (letter && !inputGridBonus.includes(letter)) word += letter;
           }
           word = word.toLowerCase();
-          if (rewardInventoryList.includes("Snake Charm") && !word.includes("!") && wordSet.has(word + "s") && word.length < 10) {
-            let placed = false;
-            for (let i = 0; i < 4; i++) {
-              if (letters[i] === "") {
-                letters[i] = "S";
-                values[i] = 1;
-                word += "s";
-                placed = true;
-                break;
-              }
-            }
-            if (!placed) {
-              for (let i = 4; i < letters.length; i++) {
-                if (inputGridBonus.includes(letters[i])) {
-                  letters[i] = "S";
-                  values[i] = 3;
-                  word += "s";
-                  placed = true;
-                  break;
-                }
-              }
-            }
+          const playedWord = word;
+          const relicLength = playedWord.length;
+          let relicWord = playedWord;
+          if (relicWord.includes("!")) {
+            const relicBang = relicWord.match(/^(.*?)(!+)$/);
+            if (!relicBang) return null;
+            relicWord = relicBang[1];
           }
-          const lengthForScales = word.length;
+          if (rewardInventoryList.includes("Snake Charm") && !playedWord.includes("!") && wordSet.has(playedWord + "s") && playedWord.length < inputSlotCapacity()) {
+            if (placeSnakeLetter(letters, values) >= 0) word += "s";
+          }
+          const submittedLength = word.length;
           if (word.includes("!")) {
             const match = word.match(/^(.*?)(!+)$/);
             if (!match) return null;
             word = match[1];
           }
-          if (!wordSet.has(word) || lengthForScales < 4) return null;
+          if (!wordSet.has(word) || submittedLength < 4) return null;
           let sum = 0;
           for (let i = 0; i < values.length; i++) {
             if (values[i] !== "") {
               sum += Number(values[i]);
-              if (i === 4) sum += 5 * glowingEggBonus * bullseyeList[0];
-              else if (i === 5) sum += 5 * glowingEggBonus * bullseyeList[1];
-              else if (i === 6) sum += 5 * glowingEggBonus * bullseyeList[2];
-              else if (i === 7) sum += 10 * glowingEggBonus * bullseyeList[3];
-              else if (i === 8) sum += 10 * glowingEggBonus * bullseyeList[4];
-              else if (i === 9) sum += 20 * glowingEggBonus * bullseyeList[5];
+              const bonusIndex = bonusIndexForSlot(i);
+              if (bonusIndex >= 0) sum += bonusScoredAmount(bonusIndex);
             }
           }
-          if (rewardInventoryList.includes("Obelisk")) sum += 2 * rerollsRemaining;
-          const mult = relicMultiplierFor(word, lengthForScales);
+          if (rewardInventoryList.includes("Obelisk")) sum += 3 * rerollsRemaining;
+          const mult = relicMultiplierFor(relicWord, relicLength);
           return { letters, word, total: Math.round(sum * mult) };
         }
 
         function applyInferredBlanks() {
           const played = [];
-          for (let i = 0; i < 10; i++) {
+          for (let i = 0; i < currentInputLetters.length; i++) {
             const letter = currentInputLetters[i];
             if (!letter || inputGridBonus.includes(letter)) continue;
             played.push({ index: i, text: currentInputBlank[i] ? "*" : String(letter) });
@@ -697,36 +818,20 @@
               tempWord = tempWord + letter
             }
           }
-          if (rewardInventoryList.includes("Snake Charm") && !tempWord.includes("!")){
-            let tempTempWord = tempWord + "s";
-            tempTempWord = tempTempWord.toLowerCase();
-            // Check if adding "S" keeps the word length within grid capacity (10 slots)
-            if (wordSet.has(tempTempWord) && tempTempWord !== "" && tempWord.length < 10) {
-                let sPlaced = false;
-                for (let i = 0; i < 4; i++) {
-                    if (currentInputLetters[i] === "") {
-                      currentInputLetters[i] = "S";
-                      currentInputValues[i] = 1;
-                      currentInputColors[i] = "#eee";
-                      tempWord = tempTempWord;
-                      sPlaced = true;
-                      break;
-                    }
-                }
-                if (!sPlaced) {
-                    for (let i = 4; i < currentInputLetters.length; i++) {
-                        if (inputGridBonus.includes(currentInputLetters[i])) {
-                          currentInputLetters[i] = "S";
-                          currentInputValues[i] = 3;
-                          currentInputColors[i] = "#eee"; // Set default color for "S"
-                          tempWord = tempTempWord;
-                          sPlaced = true;
-                          break;
-                        }
-                    }
-                }
-                if (!sPlaced) {
-                    console.log("No slot available for Snake Charm 'S'");
+          const playedRaw = tempWord;
+          let relicCore = playedRaw.toLowerCase();
+          if (relicCore.includes("!")) {
+            const relicBang = relicCore.match(/^(.*?)(!+)$/);
+            if (relicBang) relicCore = relicBang[1];
+          }
+          const relicLength = playedRaw.length;
+          if (rewardInventoryList.includes("Snake Charm") && !playedRaw.includes("!")){
+            const withS = (playedRaw + "s").toLowerCase();
+            if (wordSet.has(withS) && withS !== "" && playedRaw.length < inputSlotCapacity()) {
+                const slot = placeSnakeLetter(currentInputLetters, currentInputValues, currentInputColors);
+                if (slot >= 0) {
+                  snakeCharmSlot = slot;
+                  tempWord = withS;
                 }
             }
           }
@@ -748,14 +853,11 @@
           }
           tempWord = tempWord.toLowerCase()
           if (wordSet.has(tempWord) == true && lengthOfWord >= 4){
-            tempFirstLetter = tempWord[0]
-            tempLastLetter = tempWord[tempWord.length - 1];
-            if (tempFirstLetter != tempLastLetter && rewardInventoryList.includes("Snake Charm") && tempWord.length > 1){
-              tempLastLetter = tempWord[tempWord.length - 2];
-            }
+            tempFirstLetter = relicCore[0]
+            tempLastLetter = relicCore[relicCore.length - 1];
             scoreCountFrom = overallScore;
             barCountFrom = progressBarWidth;
-            doInputScoring();
+            doInputScoring(relicCore, relicLength);
             scoreCountTo = overallScore;
             barCountTo = progressBarWidth;
             checkerHeadingText = `${tempWordDisplay}: ${wordScore}`
@@ -781,6 +883,8 @@
               }
             }
             wordScore = 0;
+            applyMoss();
+            applyWitchHat();
             partialReroll();
           }
           else {
@@ -853,6 +957,7 @@
                 pressed: false,
                 position: 0,
                 modifier: tileData.modifier,
+                source: tileData,
                 isBlank: !!tileData.isBlank,
                 assignedLetter: "",
                 arriveAt: performance.now() + (row * gridSize + col) * 24,
@@ -898,14 +1003,14 @@
             ctx.lineWidth = bufferMatch ? 4 : 2;
             ctx.strokeRect(drawX, drawY, scaledWidth, scaledHeight);
 
-            // Draw label
-            if (tile.label) {
-              const shownLabel = tile.isBlank ? "*" : tile.label;
+            // Draw label. A blank tile has no letter until the word is scored.
+            if (tile.label || tile.isBlank) {
+              const shownLabel = tile.isBlank ? "" : tile.label;
               ctx.fillStyle = "#000";
               ctx.font = tileLabelFont(shownLabel);
               ctx.textAlign = "center";
               ctx.textBaseline = "middle";
-              ctx.fillText(shownLabel, drawX + scaledWidth / 2, drawY + scaledHeight / 2 - 6);
+              if (shownLabel) ctx.fillText(shownLabel, drawX + scaledWidth / 2, drawY + scaledHeight / 2 - 6);
               ctx.font = "15px Arial";
               ctx.fillText(tile.value, drawX + scaledWidth / 2, drawY + scaledHeight / 2 + 18);
             }
@@ -916,22 +1021,11 @@
           if (inputGridBonus.includes(currentInputLetters[index])){
             return ""
           }
-          if (index < 4 || correctInputRaised == true){
+          const bonusIndex = bonusIndexForSlot(index);
+          if (bonusIndex < 0 || correctInputRaised == true){
             return currentInputValues[index]
           }
-          if (index === 4) {
-              return Number(currentInputValues[index]) + 3 * glowingEggBonus * bullseyeList[0];
-          } else if (index === 5) {
-            return Number(currentInputValues[index]) + 4 * glowingEggBonus * bullseyeList[1];
-          } else if (index === 6) {
-            return Number(currentInputValues[index]) + 5 * glowingEggBonus * bullseyeList[2];
-          } else if (index === 7) {
-            return Number(currentInputValues[index]) + 10 * glowingEggBonus * bullseyeList[3];
-          } else if (index === 8) {
-            return Number(currentInputValues[index]) + 10 * glowingEggBonus * bullseyeList[4];
-          } else if (index === 9) {
-            return Number(currentInputValues[index]) + 20 * glowingEggBonus * bullseyeList[5];
-          }
+          return Number(currentInputValues[index]) + bonusShownAmount(bonusIndex);
         }
 
         function tileLabelFont(label) {
@@ -956,7 +1050,7 @@
 
         function scoredLetterSlots() {
           const slots = [];
-          for (let i = 0; i < 10; i++) {
+          for (let i = 0; i < currentInputLetters.length; i++) {
             const letter = currentInputLetters[i];
             if (letter && !inputGridBonus.includes(letter)) slots.push(i);
           }
@@ -1021,14 +1115,64 @@
           return barCountFrom + (barCountTo - barCountFrom) * scoreFillProgress();
         }
 
-        function drawInputWordGrid(tileWidth = 100, tileHeight = 100, spacing = 10) {
+        function inputRowLayout(slotCount) {
+          let tileWidth = 100;
+          let spacing = 10;
+          const maxWidth = canvas.width - 36;
+          let total = slotCount * tileWidth + (slotCount - 1) * spacing;
+          while (total > maxWidth && tileWidth > 72) {
+            tileWidth -= 1;
+            total = slotCount * tileWidth + (slotCount - 1) * spacing;
+          }
+          while (total > maxWidth && spacing > 4) {
+            spacing -= 1;
+            total = slotCount * tileWidth + (slotCount - 1) * spacing;
+          }
+          return { tileWidth, tileHeight: tileWidth, spacing, total };
+        }
 
-          let tileCount = 10;
+        function inputSlotCapacity() {
+          const wide = inputRowLayout(MAX_INPUT_SLOTS);
+          if (wide.tileWidth >= 100 && wide.total <= canvas.width - 8) return MAX_INPUT_SLOTS;
+          const mid = inputRowLayout(12);
+          if (mid.tileWidth >= 72 && mid.total <= canvas.width - 8) return 12;
+          return BASE_INPUT_SLOTS;
+        }
+
+        function placedInputCount() {
+          let count = 0;
+          for (let i = 0; i < currentInputLetters.length; i++) {
+            const letter = currentInputLetters[i];
+            if (letter && !inputGridBonus.includes(letter)) count += 1;
+          }
+          return count;
+        }
+
+        function inputRowExtended() {
+          if (placedInputCount() >= BASE_INPUT_SLOTS) return true;
+          const cap = inputSlotCapacity();
+          for (let i = BASE_INPUT_SLOTS; i < cap; i++) {
+            const letter = currentInputLetters[i];
+            if (letter && !inputGridBonus.includes(letter)) return true;
+          }
+          return false;
+        }
+
+        function visibleInputSlotCount() {
+          return inputRowExtended() ? inputSlotCapacity() : BASE_INPUT_SLOTS;
+        }
+
+        function drawInputWordGrid() {
+          const tileCount = visibleInputSlotCount();
+          const layout = inputRowLayout(tileCount);
+          const tileWidth = layout.tileWidth;
+          const tileHeight = layout.tileHeight;
+          const spacing = layout.spacing;
           const totalGridWidth = tileCount * tileWidth + (tileCount - 1) * spacing;
 
-          // Calculate horizontal start position to center the grid
+          // Keep the row's top edge where the 10-tile row sits, then center horizontally.
           let startX = (ctx.canvas.width - totalGridWidth) / 2 + wordShakeOffset();
-          let startY = (ctx.canvas.height - tileHeight) / 2 - 250;
+          let startY = (ctx.canvas.height - 100) / 2 - 250;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           for (let i = 0; i < tileCount; i++) {
@@ -1058,9 +1202,10 @@
             ctx.lineWidth = 2;
             ctx.strokeRect(x, y, dw, dh);
 
+            const shownLetter = currentInputBlank[i] && currentInputLetters[i] === "*" ? "" : currentInputLetters[i];
             ctx.fillStyle = isLetter && correctInputRaised ? "green" : "#000";
-            ctx.font = tileLabelFont(currentInputLetters[i] || "");
-            ctx.fillText(currentInputLetters[i], x + dw / 2, y + dh / 2 - 6);
+            ctx.font = tileLabelFont(shownLetter || "");
+            ctx.fillText(shownLetter, x + dw / 2, y + dh / 2 - 6);
             ctx.font = "15px Arial";
             ctx.fillText(`${displayBonusTileValue(i)}`, x + dw / 2, y + dh / 2 + 18);
             if (lift > 6 && currentInputValues[i] !== "" && isLetter) {
@@ -1076,7 +1221,6 @@
             ctx.font = "bold 16px Arial";
             ctx.fillText(keyBuffer, ctx.canvas.width / 2, startY - 18);
           }
-          drawMultiplierBrackets(startX, startY, tileWidth, tileHeight, spacing);
         }
 
         function multiplierBracketAlpha() {
@@ -1096,17 +1240,33 @@
           const slots = scoredLetterSlots();
           if (!slots.length) return;
           const lift = scoreLetterMotion(slots[0]).lift;
+          const scale = 1 + Math.min(0.07, lift / 460);
+          const tileTop = startY - lift - (tileHeight * scale - tileHeight) / 2;
+          const numberY = tileTop - 42;
           const pitch = tileWidth + spacing;
-          const y = startY - lift + tileHeight / 2;
+          const firstCenter = startX + slots[0] * pitch + tileWidth / 2;
+          const lastCenter = startX + slots[slots.length - 1] * pitch + tileWidth / 2;
           ctx.save();
-          ctx.globalAlpha = alpha;
+          ctx.globalAlpha = alpha * Math.min(1, lift / 16);
           ctx.fillStyle = "green";
-          ctx.font = "24px Arial";
+          ctx.font = "22px Arial";
           ctx.textBaseline = "middle";
-          ctx.textAlign = "right";
-          ctx.fillText("(", startX + slots[0] * pitch - 8, y);
-          ctx.textAlign = "left";
-          ctx.fillText(") x " + wordMultiplier, startX + slots[slots.length - 1] * pitch + tileWidth + 8, y);
+          const rightText = ") x " + wordMultiplier;
+          const firstHalf = ctx.measureText("+" + currentInputValues[slots[0]]).width / 2;
+          const lastHalf = ctx.measureText("+" + currentInputValues[slots[slots.length - 1]]).width / 2;
+          const leftX = firstCenter - firstHalf - 10;
+          const rightX = lastCenter + lastHalf + 10;
+          const fits = leftX - ctx.measureText("(").width >= 2 && rightX + ctx.measureText(rightText).width <= canvas.width - 2;
+          if (fits) {
+            ctx.textAlign = "right";
+            ctx.fillText("(", leftX, numberY);
+            ctx.textAlign = "left";
+            ctx.fillText(rightText, rightX, numberY);
+          } else {
+            ctx.textAlign = "center";
+            ctx.textBaseline = "bottom";
+            ctx.fillText("( x " + wordMultiplier + " )", (firstCenter + lastCenter) / 2, numberY - 18);
+          }
           ctx.restore();
         }
 
@@ -1125,6 +1285,8 @@
             }
           }
         }
+
+
 
         function snakeReward(){
           for (tile of currentTileBag){
@@ -1339,28 +1501,37 @@
             }
 
             function bonusLabelForSlot(index) {
-              const bases = [3, 4, 5, 10, 10, 20];
-              return `+${bases[index - 4] * glowingEggBonus * bullseyeList[index - 4]}`;
+              const bonusIndex = bonusIndexForSlot(index);
+              if (bonusIndex < 0) return "";
+              return `+${bonusShownAmount(bonusIndex)}`;
+            }
+
+            function isBonusSlot(index) {
+              return bonusIndexForSlot(index) >= 0;
             }
 
             function makeEmptyInputLetters() {
-              return ["", "", "", "", bonusLabelForSlot(4), bonusLabelForSlot(5), bonusLabelForSlot(6), bonusLabelForSlot(7), bonusLabelForSlot(8), bonusLabelForSlot(9)];
+              const letters = [];
+              for (let i = 0; i < MAX_INPUT_SLOTS; i++) {
+                letters.push(isBonusSlot(i) ? bonusLabelForSlot(i) : "");
+              }
+              return letters;
             }
 
             function makeEmptyColors() {
-              return ["#eee", "#eee", "#eee", "#eee", "#eee", "#eee", "#eee", "#eee", "#eee", "#eee"];
+              return Array(MAX_INPUT_SLOTS).fill("#eee");
             }
 
             function makeEmptyValues() {
-              return ["", "", "", "", "", "", "", "", "", ""];
+              return Array(MAX_INPUT_SLOTS).fill("");
             }
 
             function makeEmptyTracking() {
-              return ["", "", "", "", "", "", "", "", "", ""];
+              return Array(MAX_INPUT_SLOTS).fill("");
             }
 
             function makeEmptyBlanks() {
-              return [false, false, false, false, false, false, false, false, false, false];
+              return Array(MAX_INPUT_SLOTS).fill(false);
             }
 
             function scheduleInputClear() {
@@ -1374,6 +1545,7 @@
                 multiplyBracket2 = "";
                 wordMultiplier = 0;
                 lengthOfWord = 0;
+                snakeCharmSlot = -1;
               }, 2500);
             }
 
@@ -1402,7 +1574,7 @@
             }
 
             function recalculateInputValues() {
-              for (let i = 0; i < 10; i++) {
+              for (let i = 0; i < currentInputLetters.length; i++) {
                 const letter = currentInputLetters[i];
                 if (letter === "" || inputGridBonus.includes(letter)) continue;
                 const tile = gridTileAtSlot(i);
@@ -1415,7 +1587,8 @@
             function placeTile(tile) {
               if (gameLoopState !== "scrabble" || correctInputRaised || tile.pressed) return false;
               let slot = -1;
-              for (let i = 0; i < 10; i++) {
+              const limit = visibleInputSlotCount();
+              for (let i = 0; i < limit; i++) {
                 if (currentInputLetters[i] === "" || inputGridBonus.includes(currentInputLetters[i])) {
                   slot = i;
                   break;
@@ -1447,7 +1620,7 @@
                 tile.assignedLetter = "";
                 tile.pressAt = performance.now();
               }
-              if (index >= 4) currentInputLetters[index] = bonusLabelForSlot(index);
+              if (isBonusSlot(index)) currentInputLetters[index] = bonusLabelForSlot(index);
               else currentInputLetters[index] = "";
               currentInputValues[index] = "";
               currentInputColors[index] = "#eee";
@@ -1467,7 +1640,7 @@
             function removeLastMatchingTile(tile) {
               const label = contributedLabel(tile);
               if (label) {
-                for (let i = 9; i >= 0; i--) {
+                for (let i = currentInputLetters.length - 1; i >= 0; i--) {
                   const letter = currentInputLetters[i];
                   if (!letter || inputGridBonus.includes(letter)) continue;
                   if (letter.toUpperCase() === label) {
@@ -1482,7 +1655,7 @@
             }
 
             function removeLastLetter() {
-              for (let i = 9; i >= 0; i--) {
+              for (let i = currentInputLetters.length - 1; i >= 0; i--) {
                 const letter = currentInputLetters[i];
                 if (letter && !inputGridBonus.includes(letter)) {
                   removeSlot(i);
@@ -1586,7 +1759,8 @@
             }
 
             function slotHasRoom() {
-              for (let i = 0; i < 10; i++) {
+              const limit = visibleInputSlotCount();
+              for (let i = 0; i < limit; i++) {
                 if (currentInputLetters[i] === "" || inputGridBonus.includes(currentInputLetters[i])) return true;
               }
               return false;
@@ -1595,7 +1769,7 @@
             function getBagEntries() {
               const map = new Map();
               for (const tile of currentTileBag) {
-                const name = tile.isBlank ? "*" : tile.label;
+                const name = tile.isBlank ? "" : tile.label;
                 const upgrade = !tile.modifier || tile.modifier === "0" ? "" : tile.modifier;
                 const key = name + "|" + upgrade + "|" + tile.value;
                 if (!map.has(key)) map.set(key, { name, upgrade, value: tile.value, count: 0 });
@@ -1704,6 +1878,19 @@
               ctx.fillText("X", bagCloseHit.x + 14, bagCloseHit.y + 14);
 
               const startRow = bagScroll;
+              ctx.save();
+              ctx.strokeStyle = "#c8c8c8";
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              const lineTop = bagPanelHit.y + 58;
+              const lineBottom = bagPanelHit.y + 70 + headerH + visibleRows * rowH - 8;
+              for (let col = 1; col < cols; col++) {
+                const lineX = bagPanelHit.x + 24 + col * colW;
+                ctx.moveTo(lineX, lineTop);
+                ctx.lineTo(lineX, lineBottom);
+              }
+              ctx.stroke();
+              ctx.restore();
               for (let col = 0; col < cols; col++) {
                 const hx = bagPanelHit.x + 24 + col * colW;
                 const hy = bagPanelHit.y + 70;
@@ -1743,11 +1930,14 @@
                 const data = rewardDescription[name];
                 if (!data) continue;
                 ctx.drawImage(data[1], x, y, size, size);
-                if (name === "Pentagram" && pentagramArmed && gameLoopState === "reward") {
-                  if (Math.floor(Date.now() / 750) % 2 === 0) {
-                    ctx.fillStyle = "white";
-                    ctx.fillRect(x, y, size, size);
-                  }
+                const blink = Math.floor(Date.now() / 750) % 2 === 0;
+                if (name === "Diving Helmet" && divingHelmetArmed && gameLoopState === "reward" && blink) {
+                  ctx.fillStyle = "white";
+                  ctx.fillRect(x, y, size, size);
+                }
+                if (name === "Anvil" && gameLoopState === "shop" && blink) {
+                  ctx.fillStyle = "white";
+                  ctx.fillRect(x, y, size, size);
                 }
                 ownedRelicHits.push({ x, y, width: size, height: size, name });
                 x += size + gap;
@@ -2039,6 +2229,7 @@
             if (rewardInventoryList.includes("Bullseye")){
               generateArrayWithRandomFour()
             }
+            rollBonusSlots();
             currentInputLetters = makeEmptyInputLetters();
             currentInputColors = makeEmptyColors();
             currentInputValues = makeEmptyValues();
@@ -2050,14 +2241,19 @@
             hoveredOwnedRelic = "";
             clearKeyBuffer();
             hasEnteredShop = false
+            const carry = rewardInventoryList.includes("Abacus")
+              ? Math.max(0, overallScore - requiredScoreList[currentRound])
+              : 0;
             currentRound += 1;
-            overallScore = 0;
+            overallScore = carry;
+            scoreCountFrom = carry;
+            scoreCountTo = carry;
+            const nextTarget = requiredScoreList[currentRound] || 1;
+            progressRatio = Math.min(overallScore / nextTarget, 1);
+            progressBarWidth = canvas.width * progressRatio;
+            barCountFrom = progressBarWidth;
+            barCountTo = progressBarWidth;
             currentPlays = maxPlays;
-            progressBarWidth = 0;
-            scoreCountFrom = 0;
-            scoreCountTo = 0;
-            barCountFrom = 0;
-            barCountTo = 0;
             remainingBarWidth = canvas.width - 8;
             if (rewardInventoryList.includes("D4")){
               rerollsRemaining = 6;
@@ -2073,7 +2269,7 @@
           }
 
           function cauldronUpgrade() {
-              let tempUpgradesLeft = 1;
+              let tempUpgradesLeft = anvilCount(1);
               for (let tile of tilesOnGrid) {
                 if (tile.modifier === "0" && tempUpgradesLeft > 0 && tile.pressed == false) {
                   console.log("Hello");
@@ -2085,7 +2281,7 @@
 
           function applyPrismUpgrades() {
             for (let modifier of upgrades) {
-              let tempUpgradesLeft = 4;
+              let tempUpgradesLeft = anvilCount(4);
               for (let tile of currentTileBag) {
                 if (tile.modifier === "0" && tempUpgradesLeft > 0) {
                   tile.modifier = modifier;
@@ -2108,20 +2304,20 @@
             if (name === "Heart") heartReward();
             if (name === "Snake Charm") snakeReward();
             if (name === "Blue Skink") {
-              for (let i = 0; i < 6; i++) {
+              for (let i = 0; i < anvilCount(6); i++) {
                 currentTileBag.push({ label: "*", value: 0, modifier: "0", isBlank: true });
               }
             }
-            if (name === "Pentagram") pentagramArmed = true;
+            if (name === "Diving Helmet") divingHelmetArmed = true;
             if (name === "Prism") applyPrismUpgrades();
           }
 
           function chooseOfferedRelic(name) {
-            if (pentagramArmed) {
-              pentagramArmed = false;
-              grantRelic(relicOption1);
-              grantRelic(relicOption2);
-              grantRelic(relicOption3);
+            if (divingHelmetArmed) {
+              divingHelmetArmed = false;
+              const picks = [relicOption1, relicOption2, relicOption3];
+              picks.sort((a, b) => (a === "Anvil" ? -1 : b === "Anvil" ? 1 : 0));
+              for (const pick of picks) grantRelic(pick);
               refreshNewRound();
               return;
             }
@@ -2135,7 +2331,7 @@
           }
 
           function commitUpgrade(){
-            tempUpgradesLeft = 4;
+            tempUpgradesLeft = anvilCount(4);
             for (tile of currentTileBag){
               if (tile.modifier == "0" && tempUpgradesLeft > 0){
                 if (currentUpgradeChoice == "Growth"){
@@ -2191,7 +2387,7 @@
               tempTileLetter = "*";
               tempTileValue = 0;
             }
-            for (let i = 0; i < 2; i++) {
+            for (let i = 0; i < anvilCount(2); i++) {
               currentTileBag.push({
               label: tempTileLetter,
               value: tempTileValue,
@@ -2205,7 +2401,7 @@
           function additionDisplay(){
             ctx.fillStyle = "black",
             ctx.font = "Bold 24px Arial",
-            ctx.fillText("Add 2 tiles into your Letter Bag:", canvas.width / 2 + 300, canvas.height * 0.5 - 25,);
+            ctx.fillText("Add " + anvilCount(2) + " tiles into your Letter Bag:", canvas.width / 2 + 300, canvas.height * 0.5 - 25,);
             ctx.fillText(`${allAdditionDescript[currentAdditionChoice]}`, canvas.width / 2 + 300, canvas.height * 0.5 + 25,);
             ctx.font = "bold 16px Arial";
             ctx.fillStyle = "#666";
@@ -2215,7 +2411,7 @@
           function upgradeDisplay(){
             ctx.fillStyle = "black",
             ctx.font = "Bold 24px Arial",
-            ctx.fillText("Upgrade 4 tiles in your Letter Bag with:", canvas.width / 2 - 300, canvas.height * 0.5 - 50,);
+            ctx.fillText("Upgrade " + anvilCount(4) + " tiles in your Letter Bag with:", canvas.width / 2 - 300, canvas.height * 0.5 - 50,);
             ctx.fillStyle = allUpgradeDescript[currentUpgradeChoice][0]
             ctx.fillText(`${currentUpgradeChoice}`, canvas.width / 2 - 300, canvas.height * 0.5,);
             ctx.fillStyle = "black",
@@ -2232,10 +2428,10 @@
             ctx.drawImage(rewardDescription[relicOption1][1], canvas.width / 2 - 525, canvas.height * 0.5 - 175, 100, 100);
             ctx.fillText(`${relicOption1}`, canvas.width / 2 - 475, canvas.height * 0.5 - 25,);
             ctx.font = "Bold 16px Arial",
-            ctx.fillText(`${rewardDescription[relicOption1][0]}`, canvas.width / 2 - 475, canvas.height * 0.5 + 25,);
+            drawWrappedCentered(rewardDescription[relicOption1][0], canvas.width / 2 - 475, canvas.height * 0.5 + 25, 430, 20);
             ctx.font = "bold 14px Arial";
             ctx.fillStyle = "#666";
-            ctx.fillText(pentagramArmed ? "Take all" : "Press 1", canvas.width / 2 - 475, canvas.height * 0.5 + 150);
+            ctx.fillText(divingHelmetArmed ? "Take all" : "Press 1", canvas.width / 2 - 475, canvas.height * 0.5 + 150);
           }
 
           function relic2Display(){
@@ -2244,10 +2440,10 @@
             ctx.drawImage(rewardDescription[relicOption2][1], canvas.width / 2 - 50, canvas.height * 0.5 - 175, 100, 100);
             ctx.fillText(`${relicOption2}`, canvas.width / 2, canvas.height * 0.5 - 25,);
             ctx.font = "Bold 16px Arial",
-            ctx.fillText(`${rewardDescription[relicOption2][0]}`, canvas.width / 2, canvas.height * 0.5 + 25,);
+            drawWrappedCentered(rewardDescription[relicOption2][0], canvas.width / 2, canvas.height * 0.5 + 25, 430, 20);
             ctx.font = "bold 14px Arial";
             ctx.fillStyle = "#666";
-            ctx.fillText(pentagramArmed ? "Take all" : "Press 2", canvas.width / 2, canvas.height * 0.5 + 150);
+            ctx.fillText(divingHelmetArmed ? "Take all" : "Press 2", canvas.width / 2, canvas.height * 0.5 + 150);
           }
 
           function relic3Display(){
@@ -2256,27 +2452,22 @@
             ctx.drawImage(rewardDescription[relicOption3][1], canvas.width / 2 + 425, canvas.height * 0.5 - 175, 100, 100);
             ctx.fillText(`${relicOption3}`, canvas.width / 2 + 475, canvas.height * 0.5 - 25,);
             ctx.font = "Bold 16px Arial",
-            ctx.fillText(`${rewardDescription[relicOption3][0]}`, canvas.width / 2 + 475, canvas.height * 0.5 + 25,);
+            drawWrappedCentered(rewardDescription[relicOption3][0], canvas.width / 2 + 475, canvas.height * 0.5 + 25, 430, 20);
             ctx.font = "bold 14px Arial";
             ctx.fillStyle = "#666";
-            ctx.fillText(pentagramArmed ? "Take all" : "Press 3", canvas.width / 2 + 475, canvas.height * 0.5 + 150);
+            ctx.fillText(divingHelmetArmed ? "Take all" : "Press 3", canvas.width / 2 + 475, canvas.height * 0.5 + 150);
           }
 
           function areRelicsActive(){
             relicOnWord = "";
-            for (letter of currentInputLetters){
-              if (!inputGridBonus.includes(letter)){
-                relicOnWord += letter;
-              }
+            for (let i = 0; i < currentInputLetters.length; i++) {
+              if (i === snakeCharmSlot) continue;
+              const letter = currentInputLetters[i];
+              if (letter && !inputGridBonus.includes(letter)) relicOnWord += letter;
             }
 
-            if (currentInputLetters[0][0]){
-              firstLetter = currentInputLetters[0][0].toLowerCase();
-            }
-
-            if (relicOnWord.length > 0){
-              lastLetter = relicOnWord[relicOnWord.length - 1].toLowerCase();
-            }
+            firstLetter = relicOnWord.length ? relicOnWord[0].toLowerCase() : "";
+            lastLetter = relicOnWord.length ? relicOnWord[relicOnWord.length - 1].toLowerCase() : "";
 
             let prevStates = {};
             for (let relic in rewardDescription){
@@ -2319,6 +2510,12 @@
               rewardDescription["Sushi"][2] = false;
             }
 
+            if (rewardInventoryList.includes("Harp") && everyColumnUsed(tilesOnGrid)){
+              rewardDescription["Harp"][2] = true;
+            } else {
+              rewardDescription["Harp"][2] = false;
+            }
+
             if (rewardInventoryList.includes("Eye Patch") && centerUnused() && relicOnWord.length >= 4){
               rewardDescription["Eye Patch"][2] = true;
             } else {
@@ -2337,14 +2534,7 @@
             }
 
             if (rewardInventoryList.includes("Thimble")){
-              if (
-                (!rewardInventoryList.includes("Snake Charm") && isUnique(relicOnWord) && relicOnWord.length >= 4) ||
-                (rewardInventoryList.includes("Snake Charm") && isUniqueExcludingLast(relicOnWord) && relicOnWord.length >= 4)
-              ) {
-                rewardDescription["Thimble"][2] = true;
-              } else {
-                rewardDescription["Thimble"][2] = false;
-              }
+              rewardDescription["Thimble"][2] = isUnique(relicOnWord) && relicOnWord.length >= 4;
             }
             for (let relic in rewardDescription){
               if (!prevStates[relic] && rewardDescription[relic][2]){
@@ -2462,6 +2652,59 @@
           generateTileBag();
           initialReroll();
 
+          function drawGameFinished() {
+            const won = currentRound == 10 && overallScore >= requiredScoreList[currentRound];
+            gameEndTitle = won ? "You Win!" : "Game Over";
+            ctx.fillStyle = won ? "lightgreen" : "#ff6666";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = won ? "#10240f" : "white";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.font = "bold 56px Arial";
+            ctx.fillText(gameEndTitle, canvas.width / 2, 92);
+
+            const relics = rewardInventoryList.filter(name => rewardDescription[name]);
+            ctx.font = "bold 22px Arial";
+            ctx.fillText("Relics", canvas.width / 2, 155);
+            if (relics.length === 0) {
+              ctx.font = "20px Arial";
+              ctx.fillText("None", canvas.width / 2, 198);
+            } else {
+              const size = 64;
+              const gap = 28;
+              const total = relics.length * size + (relics.length - 1) * gap;
+              let x = (canvas.width - total) / 2;
+              for (const name of relics) {
+                ctx.drawImage(rewardDescription[name][1], x, 176, size, size);
+                let nameSize = 13;
+                while (nameSize > 10) {
+                  ctx.font = "bold " + nameSize + "px Arial";
+                  if (ctx.measureText(name).width <= size + gap - 6) break;
+                  nameSize -= 1;
+                }
+                ctx.fillText(name, x + size / 2, 176 + size + 16);
+                x += size + gap;
+              }
+            }
+
+            const cleared = won ? 10 : Math.max(0, currentRound - 1);
+            const average = numOfWordsScored ? Math.round(totalPointsScored / numOfWordsScored) : 0;
+            const best = maximumWord ? maximumWord + " (" + maximumWordScore + " points)" : "None";
+            const lines = [
+              "Rounds Cleared: " + cleared,
+              "Total Points Scored: " + totalPointsScored,
+              "Words Scored: " + numOfWordsScored,
+              "Average Word Score: " + average,
+              "Best Word: " + best,
+            ];
+            ctx.font = "bold 28px Arial";
+            let y = relics.length === 0 ? 270 : 324;
+            for (const line of lines) {
+              ctx.fillText(line, canvas.width / 2, y);
+              y += 46;
+            }
+          }
+
           function update(){
             ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
             ctx.fillStyle = "#ffffff";
@@ -2495,14 +2738,18 @@
             }
             if (currentPlays <= 0 && overallScore < requiredScoreList[currentRound] && gameLoopState == "scrabble" && gameOver == false){
               gameOver = true
-              setTimeout(() => gameLoopState = "gameFinished", 2500);
-              setTimeout(() => gameOverAudio.play(), 2500);
+              setTimeout(() => startScreenTransition("gameFinished", () => {
+                gameOverAudio.currentTime = 0;
+                gameOverAudio.play();
+              }), 1700);
             }
             if (currentRound == 10 && overallScore >= requiredScoreList[currentRound] && gameLoopState == "scrabble" && hasEnteredShop == false){
               hasEnteredShop = true;
               roundDoneAudio.play();
-              setTimeout(() => gameLoopState = "gameFinished", 2500);
-              setTimeout(() => gameWin.play(), 2500);
+              setTimeout(() => startScreenTransition("gameFinished", () => {
+                gameWin.currentTime = 0;
+                gameWin.play();
+              }), 1700);
             }
             advanceScreenTransition();
             const motion = screenMotion();
@@ -2528,6 +2775,16 @@
               ctx.fillText("Score", 50, 25);
               ctx.fillText(`Round ${currentRound} / 10`, canvas.width - 120, 25);
               ctx.fillText("Plays", 50, canvas.height - 25);
+              const multCount = visibleInputSlotCount();
+              const multLayout = inputRowLayout(multCount);
+              const multWidth = multCount * multLayout.tileWidth + (multCount - 1) * multLayout.spacing;
+              drawMultiplierBrackets(
+                (canvas.width - multWidth) / 2 + wordShakeOffset(),
+                (canvas.height - 100) / 2 - 250,
+                multLayout.tileWidth,
+                multLayout.tileHeight,
+                multLayout.spacing
+              );
               areRelicsActive();
               displayRelicImgs();
               ctx.fillStyle = "black";
@@ -2537,7 +2794,7 @@
               ctx.fillText(`${infoBox1}`, canvas.width / 2 - 475, canvas.height * 0.3 + 120,)
               ctx.fillStyle = "black";
               ctx.font = "Bold 16px Arial";
-              ctx.fillText(`${infoBox2}`, canvas.width / 2 - 475, canvas.height * 0.3 + 170,)
+              drawWrappedCentered(infoBox2, canvas.width / 2 - 475, canvas.height * 0.3 + 170, 440, 20);
               emitParticles();
               updateParticles();
               drawParticles();
@@ -2559,7 +2816,7 @@
               ctx.fillStyle = "black"
               ctx.font = "Bold 32px Arial";
               ctx.textAlign = "center";
-              ctx.fillText(pentagramArmed ? "Take all 3 Relics!" : "Choose a Relic!", canvas.width / 2, 100)
+              ctx.fillText(divingHelmetArmed ? "Take all 3 Relics!" : "Choose a Relic!", canvas.width / 2, 100)
               relic1Display();
               relic2Display();
               relic3Display();
@@ -2567,23 +2824,7 @@
               drawOwnedRelics();
             }
             else if (gameLoopState == "gameFinished"){
-              if (currentRound == 10 && overallScore >= requiredScoreList[currentRound]){
-                ctx.fillStyle = "lightgreen";
-                gameEndTitle = "You Win!"
-              }
-              else {
-                ctx.fillStyle = "#ff6666";
-              }
-              ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-              ctx.fillStyle = "white";
-              ctx.font = "Bold 56px Arial";
-              ctx.textAlign = "center";
-              ctx.fillText(`${gameEndTitle}`, canvas.width / 2, canvas.height * 0.2 + 120)
-              ctx.font = "Bold 32px Arial";
-              ctx.fillText(`Rounds Cleared: ${currentRound}`, canvas.width / 2, canvas.height * 0.3 + 120)
-              ctx.fillText(`Total Points Scored: ${totalPointsScored}`, canvas.width / 2, canvas.height * 0.4 + 120)
-              ctx.fillText(`Words Scored: ${numOfWordsScored}`, canvas.width / 2, canvas.height * 0.5 + 120)
-              ctx.fillText(`Highest Word Scored: ${maximumWord} (${maximumWordScore} points)`, canvas.width / 2, canvas.height * 0.6 + 120)
+              drawGameFinished();
             }
             if (showBag) drawBagOverlay();
             ctx.restore();

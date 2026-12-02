@@ -210,10 +210,12 @@
         let relicOption3 = "";
         let divingHelmetArmed = false;
         let bagButtonHovered = false;
+        let playAgainHovered = false;
         let blankPickerHits = [];
         let bagCloseHit = { x: 0, y: 0, width: 0, height: 0 };
         let bagPanelHit = { x: 160, y: 50, width: 1160, height: 720 };
         const bagButton = { x: 1308, y: 64, width: 152, height: 36 };
+        const playAgainButton = { x: (canvas.width - 240) / 2, y: canvas.height - 86, width: 240, height: 48 };
         let scoreAnimStart = 0;
         let scoreCountFrom = 0;
         let scoreCountTo = 0;
@@ -1842,6 +1844,19 @@
               return entries;
             }
 
+            function drawPlayAgainButton() {
+              ctx.fillStyle = playAgainHovered ? "#e8e8e8" : "#f4f4f4";
+              ctx.fillRect(playAgainButton.x, playAgainButton.y, playAgainButton.width, playAgainButton.height);
+              ctx.strokeStyle = "#000";
+              ctx.lineWidth = 2;
+              ctx.strokeRect(playAgainButton.x, playAgainButton.y, playAgainButton.width, playAgainButton.height);
+              ctx.fillStyle = "#000";
+              ctx.font = "bold 22px Arial";
+              ctx.textAlign = "center";
+              ctx.textBaseline = "middle";
+              ctx.fillText("Play again?", playAgainButton.x + playAgainButton.width / 2, playAgainButton.y + playAgainButton.height / 2);
+            }
+
             function drawBagButton() {
               ctx.fillStyle = bagButtonHovered ? "#e8e8e8" : "#f4f4f4";
               ctx.fillRect(bagButton.x, bagButton.y, bagButton.width, bagButton.height);
@@ -2015,6 +2030,7 @@
               let hoveredRelic = false;
               hoveredOwnedRelic = "";
               bagButtonHovered = isInsideRect(mouseX, mouseY, bagButton);
+              playAgainHovered = gameLoopState === "gameFinished" && !showBag && isInsideRect(mouseX, mouseY, playAgainButton);
 
               if (gameLoopState === "scrabble") {
                 for (let i = 0; i < rewardInventoryList.length && i < 6; i++) {
@@ -2118,6 +2134,13 @@
               if (isInsideRect(mouseX, mouseY, bagButton)) {
                 showBag = true;
                 bagScroll = 0;
+                return;
+              }
+
+              if (gameLoopState === "gameFinished" && isInsideRect(mouseX, mouseY, playAgainButton)) {
+                tileClicked.currentTime = 0;
+                tileClicked.play();
+                location.reload();
                 return;
               }
 
@@ -2881,7 +2904,10 @@
             }
             else if (gameLoopState == "gameFinished"){
               drawGameFinished();
-              if (!showBag) drawBagButton();
+              if (!showBag) {
+                drawBagButton();
+                drawPlayAgainButton();
+              }
             }
             if (showBag) drawBagOverlay();
             ctx.restore();

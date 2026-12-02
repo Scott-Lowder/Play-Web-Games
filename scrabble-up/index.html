@@ -409,7 +409,7 @@
           4: '"PRE" tile (+15 points)',
           5: '"ED" tile (+9 points)',
           6: '"IVE" tile (+18 points)',
-          7: '"!" at the end of any word (+1 point)',
+          7: '"!" (can be placed at end of any word)',
           8: 'blank tile (any letter, 0 points)',
         }
 
@@ -798,6 +798,55 @@
             if (slot.text === "*") currentInputLetters[slot.index] = best.letters[slot.index];
           }
           return true;
+        }
+
+        let validSubmitKey = "";
+        let validSubmitValue = false;
+
+        function placedWordParts() {
+          let core = "";
+          for (let i = 0; i < currentInputLetters.length; i++) {
+            const letter = currentInputLetters[i];
+            if (!letter || inputGridBonus.includes(letter)) continue;
+            core += currentInputBlank[i] ? "*" : String(letter);
+          }
+          const bangMatch = core.match(/^(.*?)(!*)$/);
+          if (!bangMatch || bangMatch[1].includes("!")) return null;
+          return { core: bangMatch[1], bangs: bangMatch[2] };
+        }
+
+        function submissionIsValid() {
+          const key = [
+            wordSet.size,
+            rewardInventoryList.includes("Snake Charm") ? "1" : "0",
+            inputSlotCapacity(),
+            currentInputLetters.join("\n"),
+            currentInputBlank.join("")
+          ].join("|");
+          if (key === validSubmitKey) return validSubmitValue;
+          validSubmitKey = key;
+          validSubmitValue = computeSubmissionValid();
+          return validSubmitValue;
+        }
+
+        function computeSubmissionValid() {
+          const parts = placedWordParts();
+          if (!parts || !parts.core) return false;
+          const { core, bangs } = parts;
+          const playedLength = core.length + bangs.length;
+          const snake = rewardInventoryList.includes("Snake Charm") && bangs === "" && playedLength < inputSlotCapacity();
+          if (playedLength < 4 && !(snake && playedLength + 1 >= 4)) return false;
+          const word = core.toLowerCase();
+          if (!word.includes("*")) {
+            if (playedLength >= 4 && wordSet.has(word)) return true;
+            return snake && playedLength + 1 >= 4 && wordSet.has(word + "s");
+          }
+          const coreRe = new RegExp("^" + word.replace(/\*/g, "[a-z]") + "$");
+          for (const dictWord of wordSet) {
+            if (playedLength >= 4 && dictWord.length === word.length && coreRe.test(dictWord)) return true;
+            if (snake && playedLength + 1 >= 4 && dictWord.endsWith("s") && dictWord.length === word.length + 1 && coreRe.test(dictWord.slice(0, -1))) return true;
+          }
+          return false;
         }
 
         function checkCurrentWord(){
@@ -2474,49 +2523,51 @@
               prevStates[relic] = rewardDescription[relic][2];
             }
 
-            if (rewardInventoryList.includes("Anchor") && vowels.includes(firstLetter) && relicOnWord.length > 0){
+            const wordLongEnough = relicOnWord.length >= 4;
+
+            if (rewardInventoryList.includes("Anchor") && wordLongEnough && vowels.includes(firstLetter)){
               rewardDescription["Anchor"][2] = true;
             } else {
               rewardDescription["Anchor"][2] = false;
             }
 
-            if (rewardInventoryList.includes("Tentacle") && vowels.includes(lastLetter) && relicOnWord.length > 0){
+            if (rewardInventoryList.includes("Tentacle") && wordLongEnough && vowels.includes(lastLetter)){
               rewardDescription["Tentacle"][2] = true;
             } else {
               rewardDescription["Tentacle"][2] = false;
             }
 
-            if (rewardInventoryList.includes("Trophy") && currentPlays == 1){
+            if (rewardInventoryList.includes("Trophy") && wordLongEnough && currentPlays == 1){
               rewardDescription["Trophy"][2] = true;
             } else {
               rewardDescription["Trophy"][2] = false;
             }
 
-            if (rewardInventoryList.includes("Yoyo") && firstLetter == lastLetter && relicOnWord.length > 1){
+            if (rewardInventoryList.includes("Yoyo") && wordLongEnough && firstLetter == lastLetter){
               rewardDescription["Yoyo"][2] = true;
             } else {
               rewardDescription["Yoyo"][2] = false;
             }
 
-            if (rewardInventoryList.includes("Scales") && relicOnWord.length >= 6){
+            if (rewardInventoryList.includes("Scales") && wordLongEnough && relicOnWord.length >= 6){
               rewardDescription["Scales"][2] = true;
             } else {
               rewardDescription["Scales"][2] = false;
             }
 
-            if (rewardInventoryList.includes("Sushi") && everyColumnCovered(tilesOnGrid)){
+            if (rewardInventoryList.includes("Sushi") && wordLongEnough && everyColumnCovered(tilesOnGrid)){
               rewardDescription["Sushi"][2] = true;
             } else {
               rewardDescription["Sushi"][2] = false;
             }
 
-            if (rewardInventoryList.includes("Harp") && everyColumnUsed(tilesOnGrid)){
+            if (rewardInventoryList.includes("Harp") && wordLongEnough && everyColumnUsed(tilesOnGrid)){
               rewardDescription["Harp"][2] = true;
             } else {
               rewardDescription["Harp"][2] = false;
             }
 
-            if (rewardInventoryList.includes("Eye Patch") && centerUnused() && relicOnWord.length >= 4){
+            if (rewardInventoryList.includes("Eye Patch") && wordLongEnough && centerUnused()){
               rewardDescription["Eye Patch"][2] = true;
             } else {
               rewardDescription["Eye Patch"][2] = false;
@@ -2530,11 +2581,11 @@
                   break;
                 }
               }
-              rewardDescription["2 of Hearts"][2] = hasDouble;
+              rewardDescription["2 of Hearts"][2] = wordLongEnough && hasDouble;
             }
 
             if (rewardInventoryList.includes("Thimble")){
-              rewardDescription["Thimble"][2] = isUnique(relicOnWord) && relicOnWord.length >= 4;
+              rewardDescription["Thimble"][2] = wordLongEnough && isUnique(relicOnWord);
             }
             for (let relic in rewardDescription){
               if (!prevStates[relic] && rewardDescription[relic][2]){
@@ -2761,6 +2812,9 @@
             if (gameLoopState == "scrabble"){
               drawInputWordGrid()
               drawPlayerGrid();
+              const submitReady = !correctInputRaised && submissionIsValid();
+              buttons[2].baseColor = submitReady ? "#3DDC6A" : "#CCFFCC";
+              buttons[2].hoverColor = submitReady ? "#249144" : "#66CC66";
               buttons.forEach(button => button.draw());
               ctx.fillStyle = "#1a1a1a";
               ctx.font = "bold 15px Arial";

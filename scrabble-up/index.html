@@ -168,6 +168,7 @@
         let multiplyBracket2 = "";
         let lengthOfWord = 0;
         let numOfWordsScored = 0;
+        let totalWordLength = 0;
         let maximumWordScore = 0;
         let rewardInventoryList = [];
         let relicOptionsList = [];
@@ -408,7 +409,7 @@
           4: '"PRE" tile (+15 points)',
           5: '"ED" tile (+9 points)',
           6: '"IVE" tile (+18 points)',
-          7: '"!" tile (+1 point)',
+          7: '"!" at the end of any word (+1 point)',
           8: 'blank tile (any letter, 0 points)',
         }
 
@@ -603,6 +604,7 @@
             wordScore += 3 * rerollsRemaining;
           }
           numOfWordsScored += 1;
+          totalWordLength += lengthOfWord;
           wordScore = Math.round(wordScore * wordMultiplier);
           if (wordScore > (requiredScoreList[currentRound] / 2)){
             particlesOn = true
@@ -694,7 +696,7 @@
             if (rewardInventoryList.includes("Origami") && (i == 0 || i == 3 || i == 12 || i == 15)){
               tilesOnGrid[i].value = tilesOnGrid[i].value * 2;
             }
-            wordDone.play()
+            if (!gameOver && gameLoopState !== "gameFinished") wordDone.play()
           }
         }
         function placeSnakeLetter(letters, values, colors) {
@@ -874,8 +876,12 @@
             setTimeout(() => checkerHeadingTextColor = "black", 2500);
             setTimeout(() => correctInputRaised = false, 2500);
             scheduleInputClear();
-            if (overallScore < requiredScoreList[currentRound]){
-              setTimeout(() => wordDone.play(), 2500);
+            if (overallScore < requiredScoreList[currentRound] && currentPlays > 0){
+              setTimeout(() => {
+                if (gameOver || gameLoopState === "gameFinished") return;
+                wordDone.currentTime = 0;
+                wordDone.play();
+              }, 2500);
             }
             for (tile of tilesOnGrid){
               if (tile.modifier == "Charged"){
@@ -1240,9 +1246,9 @@
           const slots = scoredLetterSlots();
           if (!slots.length) return;
           const lift = scoreLetterMotion(slots[0]).lift;
-          const scale = 1 + Math.min(0.07, lift / 460);
+          const scale = (1 + Math.min(0.07, lift / 460)) * slotPopScale(slots[0]);
           const tileTop = startY - lift - (tileHeight * scale - tileHeight) / 2;
-          const numberY = tileTop - 42;
+          const numberY = tileTop - 14;
           const pitch = tileWidth + spacing;
           const firstCenter = startX + slots[0] * pitch + tileWidth / 2;
           const lastCenter = startX + slots[slots.length - 1] * pitch + tileWidth / 2;
@@ -1947,10 +1953,6 @@
                 ctx.font = "bold 16px Arial";
                 ctx.fillStyle = "#111";
                 ctx.fillText(shown + " - " + rewardDescription[shown][0], canvas.width / 2, 786);
-              } else {
-                ctx.font = "14px Arial";
-                ctx.fillStyle = "#444";
-                ctx.fillText("Hover or click a relic to read it", canvas.width / 2, 786);
               }
             }
 
@@ -2064,7 +2066,7 @@
                 return;
               }
 
-              if (gameLoopState !== "gameFinished" && isInsideRect(mouseX, mouseY, bagButton)) {
+              if (isInsideRect(mouseX, mouseY, bagButton)) {
                 showBag = true;
                 bagScroll = 0;
                 return;
@@ -2151,11 +2153,9 @@
               }
 
               if (key === "Tab") {
-                if (gameLoopState !== "gameFinished") {
-                  e.preventDefault();
-                  showBag = !showBag;
-                  bagScroll = 0;
-                }
+                e.preventDefault();
+                showBag = !showBag;
+                bagScroll = 0;
                 return;
               }
 
@@ -2688,13 +2688,15 @@
             }
 
             const cleared = won ? 10 : Math.max(0, currentRound - 1);
-            const average = numOfWordsScored ? Math.round(totalPointsScored / numOfWordsScored) : 0;
+            const averageScore = numOfWordsScored ? (totalPointsScored / numOfWordsScored).toFixed(1) : "0.0";
+            const averageLength = numOfWordsScored ? (totalWordLength / numOfWordsScored).toFixed(1) : "0.0";
             const best = maximumWord ? maximumWord + " (" + maximumWordScore + " points)" : "None";
             const lines = [
               "Rounds Cleared: " + cleared,
               "Total Points Scored: " + totalPointsScored,
               "Words Scored: " + numOfWordsScored,
-              "Average Word Score: " + average,
+              "Average Word Score: " + averageScore,
+              "Average Word Length: " + averageLength,
               "Best Word: " + best,
             ];
             ctx.font = "bold 28px Arial";
@@ -2825,6 +2827,7 @@
             }
             else if (gameLoopState == "gameFinished"){
               drawGameFinished();
+              if (!showBag) drawBagButton();
             }
             if (showBag) drawBagOverlay();
             ctx.restore();
